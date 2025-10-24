@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Bus Management System - Payment</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #eef3f8; text-align: center; padding: 20px; }
+        .container { background: white; padding: 20px; border-radius: 12px; max-width: 420px; margin: auto; box-shadow: 0px 0px 10px rgba(0,0,0,0.1); }
+        input, button, select { padding: 10px; margin: 5px; width: 90%; border-radius: 6px; border: 1px solid #ccc; }
+        button { background: #007bff; color: white; border: none; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        .error { color: red; }
+        .success { color: green; }
+        .unpaid { color: red; font-weight: bold; }
+        .paid { color: green; font-weight: bold; }
+        #qrcode { margin: 15px auto; width: 180px; height: 180px; }
+        label { display: block; margin-top: 10px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="loginPage">
+    <h2>Bus Management Login</h2>
+    <p id="errorMsg" class="error"></p>
+    <input type="text" id="username" placeholder="Username">
+    <input type="password" id="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+    <button onclick="forgotPassword()">Forgot Password</button>
+</div>
+
+<div class="container" id="registerPage" style="display:none;">
+    <h2>Register Student</h2>
+    <input type="text" id="regName" placeholder="Full Name">
+    <input type="text" id="regInstitute" placeholder="Institute Name">
+    <input type="text" id="regPhone" placeholder="Phone Number">
+    <input type="text" id="regFather" placeholder="Father's Name">
+    <input type="text" id="regFatherPhone" placeholder="Father's Phone">
+
+    <label for="regVillage">Select Village:</label>
+    <select id="regVillage">
+        <option value="">-- Select Village --</option>
+    </select>
+
+    <button onclick="registerStudent()">Register</button>
+</div>
+
+<div class="container" id="dashboardPage" style="display:none;">
+    <h2>Welcome, <span id="stuName"></span></h2>
+    <p><b>Institute:</b> <span id="stuInstitute"></span></p>
+    <p><b>Phone:</b> <span id="stuPhone"></span></p>
+    <p><b>Father:</b> <span id="stuFather"></span></p>
+    <p><b>Father's Phone:</b> <span id="stuFatherPhone"></span></p>
+    <p><b>Village:</b> <span id="stuVillage"></span></p>
+    <p><b>Payment Status:</b> <span id="stuPayment"></span></p>
+
+    <div id="paymentSection"></div>
+
+    <h3>Change Password</h3>
+    <input type="password" id="newPassword" placeholder="New Password">
+    <button onclick="changePassword()">Update Password</button>
+    <br><br>
+    <button onclick="logout()">Logout</button>
+</div>
+
+<!-- QRCode library -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<script>
+let studentDatabase = JSON.parse(localStorage.getItem("students")) || {};
+let currentUser = null;
+
+const upiIds = {
+    "PhonePe": "phonepe-merchant@okbizaxis",
+    "Google Pay": "googlepay-merchant@okaxis",
+    "Paytm": "paytm-merchant@paytm"
+};
+
+let qr;
+
+// ------------------ VILLAGE DATA ------------------
+const villageFees = {
+    "Guntur: Lalpuram – Kakani – Eenadu Office": 25500,
+    "Vijayawada": 49000,
+    "Mangalagiri": 36000,
+    "Kaja": 34000,
+    "Tadepalli": 30000,
+    "Pedavadlapudi": 27000,
+    "Revendrapadu": 29000,
+    "Nunnapadu": 27500,
+    "Duggirala Main Road": 26000,
+    "Pedakonduru": 41500,
+    "Vallabhapuram & Munnanigi": 39500,
+    "Kollipara": 26500,
+    "Arthota": 19500,
+    "Tenali": 36500,
+    "Chilakaluripeta": 30000,
+    "Boyapalem": 36000,
+    "Choudavaram & Pothuru": 39000,
+    "Bapatla": 33000,
+    "Appikatla": 32000,
+    "Chundurupalli": 30500,
+    "Ponnur": 36500,
+    "Battiprolu": 43500,
+    "Cherukupalli": 42500,
+    "Gudavalli": 46500,
+    "Repalle": 46500,
+    "Chandolu": 34000,
+    "Kolluru": 34000,
+    "Vemuru": 34500,
+    "Chavali": 34500,
+    "Peravali": 28500,
+    "Mulupuru": 28500,
+    "Kuchipudi & Pedapudi": 26500,
+    "Jampani": 26500,
+    "Pedaravuru": 33500,
+    "Prathipadu": 35000,
+    "Amaravathi": 33500,
+    "14th Mile Stone": 35000,
+    "Tadikonda X Road": 33000,
+    "Nallapadu": 27500,
+    "Perecharla": 32000,
+    "Chebrolu & Budampadu": 19500,
+    "Govada": 39000,
+    "Amurthalur": 37000,
+    "Kompuravuru & Kantheru": 30500,
+    "Eemani": 28500,
+    "Nandivelugu & Kolakaluru": 26500,
+    "Uppalapadu & Venkata Krishna Puram": 25500,
+    "Pedapalakaluru": 26000,
+    "Kankipadu": 52000,
+    "Ibrahimpatnam & Kondapalli": 53000,
+    "Medikonduru": 33000,
+    "Korrapadu": 37000,
+    "Sattenapalli": 40000,
+    "Kavuru": 45500,
+    "Kesanupalli": 47500,
+    "Narsaraopeta": 53000
+};
+
+// populate dropdown dynamically
+window.onload = function() {
+    const sel = document.getElementById("regVillage");
+    Object.keys(villageFees).forEach(v => {
+        let opt = document.createElement("option");
+        opt.value = v;
+        opt.textContent = `${v} - ₹${villageFees[v].toLocaleString()}`;
+        sel.appendChild(opt);
+    });
+};
+
+function login() {
+    let uname = document.getElementById("username").value.trim().toLowerCase();
+    let pass = document.getElementById("password").value.trim();
+    document.getElementById("errorMsg").innerText = "";
+
+    if (!uname || !pass) {
+        document.getElementById("errorMsg").innerText = "Enter username and password";
+        return;
+    }
+
+    if (!studentDatabase[uname]) {
+        currentUser = uname;
+        document.getElementById("loginPage").style.display = "none";
+        document.getElementById("registerPage").style.display = "block";
+        return;
+    }
+
+    if (pass === studentDatabase[uname].password) {
+        currentUser = uname;
+        loadDashboard();
+    } else {
+        document.getElementById("errorMsg").innerText = "Invalid password";
+    }
+}
+
+function registerStudent() {
+    let name = document.getElementById("regName").value.trim();
+    let institute = document.getElementById("regInstitute").value.trim();
+    let phone = document.getElementById("regPhone").value.trim();
+    let father = document.getElementById("regFather").value.trim();
+    let fatherPhone = document.getElementById("regFatherPhone").value.trim();
+    let village = document.getElementById("regVillage").value;
+
+    if (!name || !institute || !phone || !father || !fatherPhone || !village) {
+        alert("Fill all details and select village");
+        return;
+    }
+
+    studentDatabase[currentUser] = {
+        name, institute, phone, father, fatherPhone, village,
+        password: currentUser,
+        payment: "Unpaid"
+    };
+    saveDB();
+    loadDashboard();
+}
+
+function loadDashboard() {
+    document.getElementById("loginPage").style.display = "none";
+    document.getElementById("registerPage").style.display = "none";
+    document.getElementById("dashboardPage").style.display = "block";
+
+    let s = studentDatabase[currentUser];
+    document.getElementById("stuName").innerText = s.name;
+    document.getElementById("stuInstitute").innerText = s.institute;
+    document.getElementById("stuPhone").innerText = s.phone;
+    document.getElementById("stuFather").innerText = s.father;
+    document.getElementById("stuFatherPhone").innerText = s.fatherPhone;
+    document.getElementById("stuVillage").innerText = s.village;
+    document.getElementById("stuPayment").innerHTML = 
+        s.payment === "Paid" ? `<span class='paid'>Paid ✅</span>` : `<span class='unpaid'>Unpaid ❌</span>`;
+
+    let paySec = document.getElementById("paymentSection");
+    paySec.innerHTML = "";
+
+    if (s.payment === "Unpaid") {
+        const defaultAmount = villageFees[s.village] || 0;
+
+        paySec.innerHTML = `
+            <label>Bus Fee Amount (Auto):</label>
+            <input type="number" id="amountInput" value="${defaultAmount}" readonly />
+
+            <label for="paymentMethod">Select Payment Method:</label>
+            <select id="paymentMethod">
+                <option value="PhonePe">PhonePe</option>
+                <option value="Google Pay">Google Pay</option>
+                <option value="Paytm">Paytm</option>
+            </select>
+            <br><br>
+            <div id="qrcode"></div>
+            <button id="payNowBtn" onclick="openPaymentApp()">Pay Now</button>
+            <br><br>
+            <button id="confirmPaymentBtn" onclick="confirmPayment()" style="display:none;">Confirm Payment Completed</button>
+        `;
+        generateQRCode();
+    } else {
+        paySec.innerHTML = `<p class='success'>Payment Completed ✅</p>`;
+    }
+}
+
+function generateQRCode() {
+    let method = document.getElementById("paymentMethod").value;
+    let amount = parseFloat(document.getElementById("amountInput").value);
+    let upiId = upiIds[method];
+
+    let upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=Bus+Management&am=${amount.toFixed(2)}&cu=INR&tn=Bus+Fee+Payment`;
+
+    if (qr) qr.clear();
+    qr = new QRCode(document.getElementById("qrcode"), {
+        text: upiLink,
+        width: 180,
+        height: 180
+    });
+}
+
+function openPaymentApp() {
+    let method = document.getElementById("paymentMethod").value;
+    let amount = parseFloat(document.getElementById("amountInput").value);
+    let upiId = upiIds[method];
+    let link = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=Bus+Management&am=${amount.toFixed(2)}&cu=INR&tn=Bus+Fee+Payment`;
+    window.location.href = link;
+    document.getElementById("confirmPaymentBtn").style.display = "inline-block";
+}
+
+function confirmPayment() {
+    if (confirm("Have you completed the payment?")) {
+        studentDatabase[currentUser].payment = "Paid";
+        saveDB();
+        alert("Payment confirmed! Status updated.");
+        loadDashboard();
+    }
+}
+
+function changePassword() {
+    let newPass = document.getElementById("newPassword").value.trim();
+    if (!newPass) return alert("Enter new password");
+    studentDatabase[currentUser].password = newPass;
+    saveDB();
+    alert("Password updated");
+}
+
+function forgotPassword() {
+    let uname = prompt("Enter your username:");
+    if (!uname) return;
+    uname = uname.trim().toLowerCase();
+    if (!studentDatabase[uname]) return alert("User not found!");
+    let newPass = prompt("Enter new password:");
+    if (newPass) {
+        studentDatabase[uname].password = newPass;
+        saveDB();
+        alert("Password reset successful!");
+    }
+}
+
+function logout() {
+    currentUser = null;
+    document.getElementById("dashboardPage").style.display = "none";
+    document.getElementById("loginPage").style.display = "block";
+}
+
+function saveDB() {
+    localStorage.setItem("students", JSON.stringify(studentDatabase));
+}
+</script>
+
+</body>
+</html>
